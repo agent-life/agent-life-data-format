@@ -1200,7 +1200,7 @@ Requirements:
 - MUST write only to stores that its own export reads. MUST refuse a target that is a symbolic link or that is outside the folders of the agent.
 - MUST compare the current content with the edit before each write. When the content hash of the target equals `content_hash`, the outcome is `already_applied`. Otherwise, when it differs from `base_hash`, the outcome is `needs_review`.
 - MUST return `already_applied` for a delete of a target that is gone, and for a create whose content the create target already holds.
-- MUST change only the target. All other bytes of the file and all other rows of the database stay equal.
+- MUST change only the target. All other bytes of the file and all other rows of the database stay equal. A search index that the database keeps for the target can change with it.
 - MUST write a file or a database row atomically, so that a crash leaves the old content or the new content.
 - MUST remove the runtime's own embedding of a record that it updates, because the embedding belongs to the old content.
 - MUST refuse an edit to a record of type `episodic`.
