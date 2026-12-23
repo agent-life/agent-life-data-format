@@ -3,7 +3,7 @@
 **An open, portable data format for AI agent state.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Spec Version](https://img.shields.io/badge/spec-1.0.0--rc.5-orange.svg)](SPECIFICATION.md)
+[![Spec Version](https://img.shields.io/badge/spec-1.0.0--rc.6-orange.svg)](SPECIFICATION.md)
 
 ---
 
@@ -97,7 +97,8 @@ agent-life-data-format/
     ├── principals.schema.json
     ├── credentials.schema.json
     ├── attachments.schema.json
-    └── delta-manifest.schema.json
+    ├── delta-manifest.schema.json
+    └── content-hash-vectors.json  # Test vectors, not a schema
 ```
 
 ## Specification
@@ -109,7 +110,7 @@ The complete specification is in [SPECIFICATION.md](SPECIFICATION.md). It covers
 - §3 — Data layer specification (memory, identity, principals, credentials)
 - §4 — Container format (`.alf` and `.alf-delta` archives)
 - §5 — Design decisions and rationale
-- §6 — Adapter interface requirements (export, import, delta, purge)
+- §6 — Adapter interface requirements (export, import, delta, purge, apply edits)
 - §7 — Sync protocol requirements (event-sourcing, partitioning, conflict resolution)
 - §8 — Non-functional requirements (size, compatibility, security, privacy, encryption)
 - §9 — Coverage matrix (no-information-loss guarantee)
@@ -122,7 +123,7 @@ Machine-readable schemas for all ALF data structures are in the [`schemas/`](sch
 
 ## Status
 
-This specification is at **Release Candidate** (`1.0.0-rc.5`). The data model is stable. We are soliciting feedback from agent framework developers before finalizing v1.0.0.
+This specification is at **Release Candidate** (`1.0.0-rc.6`). The data model is stable. We are soliciting feedback from agent framework developers before finalizing v1.0.0.
 
 ## Documentation
 

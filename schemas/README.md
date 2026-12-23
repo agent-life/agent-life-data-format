@@ -1,6 +1,6 @@
 # ALF JSON Schemas
 
-JSON Schema definitions for the Agent Life Format (ALF) v1.0.0-rc.5.
+JSON Schema definitions for the Agent Life Format (ALF) v1.0.0-rc.6.
 
 These schemas formalize the data layer specifications in the [ALF Specification](../SPECIFICATION.md). They use [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/schema).
 
@@ -15,6 +15,10 @@ These schemas formalize the data layer specifications in the [ALF Specification]
 | [credentials.schema.json](credentials.schema.json) | `credentials.json` | Encrypted credentials — zero-knowledge architecture with encryption metadata (§3.4) |
 | [attachments.schema.json](attachments.schema.json) | `attachments.json` | Workspace artifact index — Tier 2 (included in `artifacts/`) and Tier 3 (reference-only) artifacts with hashes, archive paths, and remote_ref placeholders (§3.1.9) |
 | [delta-manifest.schema.json](delta-manifest.schema.json) | `manifest.json` (in `.alf-delta`) | Delta bundle manifest — sequence-based sync cursors and change inventory (§4.3) |
+
+## Test Vectors
+
+[content-hash-vectors.json](content-hash-vectors.json) is not a schema. It holds test vectors for the content hash rule of the specification (Section 6.5.1). Each vector has a `name`, a `text`, and the `hash` of the text.
 
 ## Design Decisions
 
