@@ -1176,7 +1176,7 @@ Each edit has these fields:
 
 | Layer | `target_key` | Text that the edit replaces |
 |-------|--------------|-----------------------------|
-| `memory` | The `id` of the memory record | `content` |
+| `memory` | The `id` that an export of the live store gives the memory record | `content` |
 | `identity` | `soul`, `operating_instructions`, or `identity_profile` | The prose block with this name |
 | `principal` | The `id` of the principal in `principals.json` | `profile.prose.user_profile` |
 
@@ -1191,6 +1191,8 @@ The operation returns one result for each edit. A result has the `edit_id` and o
 | `deferred` | `reason` | The store is busy. The adapter wrote nothing. The edit stays approved, and the next sync tries again. |
 
 For a create or an update, `written_hash` is the content hash of the record as the store holds it after the write. It can differ from the `content_hash` of the edit, for example when the store needs a heading line. For a create, `target_key` is the key of the new record.
+
+The `id` of a record can depend on its content. A sync pipeline that carries an earlier `id` forward (Section 3.1.1) MUST translate `target_key` to the `id` that an export of the live store gives, before it calls the operation, and back in the result.
 
 Requirements:
 
