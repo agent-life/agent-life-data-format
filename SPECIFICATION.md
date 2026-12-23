@@ -1,7 +1,7 @@
 # Agent Life Format (ALF) — Specification
 
-**Version:** 1.0.0-rc.5  
-**Date:** 2026-07-05  
+**Version:** 1.0.0-rc.6  
+**Date:** 2026-12-23  
 **Status:** Release Candidate  
 **Repository:** https://github.com/agent-life/agent-life-data-format  
 **Site:** https://agent-life.ai  
@@ -1153,6 +1153,73 @@ Rewrites a local `.alf` file excluding the specified record IDs. Required for se
 - MUST emit an audit record (to stdout or a separate file) listing purged record IDs, affected partitions, and timestamp — without including any purged content.
 - SHOULD support a dry-run mode that reports which partitions would be affected and how many records would be removed.
 
+### 6.5 Apply Edits (to a Live Store)
+
+```
+apply_edits(workspace_path, agent, edits) → results
+```
+
+Applies a list of approved edits to the live store of one agent, in the native format of the runtime. An edit is a change that a person or a tool makes outside the runtime. Edits and results are not part of an `.alf` file or a delta bundle, and the record format does not change. Section 7.5 describes how an edit reaches the agent.
+
+Each edit has these fields:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | string (UUID) | The ID of the edit. |
+| `layer` | string | `memory`, `identity`, or `principal`. |
+| `operation` | string | `create`, `update`, or `delete`. The layers `identity` and `principal` accept only `update`. |
+| `target_key` | string or null | The target in its layer (see the next table). Null for a create. |
+| `content` | string or null | The full new text of the target. Null for a delete. |
+| `content_hash` | string or null | The content hash of `content` (Section 6.5.1). Null for a delete. |
+| `base_hash` | string or null | The content hash of the text that the author of the edit saw. Null for a create. |
+| `note_for` | string (UUID) or null | For a create that explains another edit: the ID of that edit. The caller passes the note only after that edit has the outcome `applied` or `already_applied`. |
+
+| Layer | `target_key` | Text that the edit replaces |
+|-------|--------------|-----------------------------|
+| `memory` | The `id` that an export of the live store gives the memory record | `content` |
+| `identity` | `soul`, `operating_instructions`, or `identity_profile` | The prose block with this name |
+| `principal` | The `id` of the principal in `principals.json` | `profile.prose.user_profile` |
+
+The operation returns one result for each edit. A result has the `edit_id` and one outcome:
+
+| Outcome | Fields | Meaning |
+|---------|--------|---------|
+| `applied` | `target_key`, `written_hash` | The adapter wrote the edit. |
+| `already_applied` | `target_key`, `written_hash` | The store already holds the result of the edit. The adapter wrote nothing. |
+| `needs_review` | `current_hash` | The current content differs from the base of the edit. The adapter wrote nothing. |
+| `failed` | `reason` | The adapter cannot apply the edit. The adapter wrote nothing. |
+| `deferred` | `reason` | The store is busy. The adapter wrote nothing. The edit stays approved, and the next sync tries again. |
+
+For a create or an update, `written_hash` is the content hash of the record as the store holds it after the write. It can differ from the `content_hash` of the edit, for example when the store needs a heading line. For a create, `target_key` is the key of the new record.
+
+The `id` of a record can depend on its content. A sync pipeline that carries an earlier `id` forward (Section 3.1.1) MUST translate `target_key` to the `id` that an export of the live store gives, before it calls the operation, and back in the result.
+
+Requirements:
+
+- MUST find each target through its own read of the live store. An edit carries no file path.
+- MUST write only to stores that its own export reads. MUST refuse a target that is a symbolic link or that is outside the folders of the agent.
+- MUST compare the current content with the edit before each write. When the content hash of the target equals `content_hash`, the outcome is `already_applied`. Otherwise, when it differs from `base_hash`, the outcome is `needs_review`.
+- MUST return `already_applied` for a delete of a target that is gone, and for a create whose content the create target already holds.
+- MUST change only the target. All other bytes of the file and all other rows of the database stay equal.
+- MUST write a file or a database row atomically, so that a crash leaves the old content or the new content.
+- MUST remove the runtime's own embedding of a record that it updates, because the embedding belongs to the old content.
+- MUST refuse an edit to a record of type `episodic`.
+- MUST return `failed` with a clear reason when the target of an update is gone, or when the runtime has no store for the target. An adapter that does not support edits returns `failed` for each edit.
+
+#### 6.5.1 Content Hash
+
+`content_hash(text)` identifies the content of a target. The rule has three steps:
+
+1. Remove all characters with the Unicode property `White_Space` from the end of the text. Do not change the start or the middle of the text, and do not normalize it.
+2. Encode the result as UTF-8 and compute its SHA-256.
+3. Write `sha256:` and the 64 lowercase hexadecimal digits of the digest.
+
+The characters with the property `White_Space` are U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. The trim function of a language can use a different set. For example, Python `str.rstrip()` also removes U+001C to U+001F. JavaScript `trimEnd()` removes U+FEFF and keeps U+0085. Rust `str::trim_end` follows the rule.
+
+The file `schemas/content-hash-vectors.json` holds test vectors. An implementation MUST give the hash of each vector.
+
+The hash is not a field of a memory record. Each side computes it from the content (Section 11, decision 16).
+
 ---
 
 ## 7. Sync Protocol Requirements
@@ -1224,6 +1291,17 @@ The schema includes fields to support future multi-writer scenarios:
 - Soft deletes enable tombstone-based conflict resolution.
 - Sequence numbers assigned by the server provide a total ordering across writers.
 - The specific merge strategy for concurrent multi-framework operation is deferred to a future specification.
+
+### 7.5 Edits from Outside the Runtime
+
+A sync service can hold edits that a person or a tool made outside the runtime. An edit reaches the agent only through the agent's own sync:
+
+1. The host of the agent gets the approved edits from the service.
+2. The host applies them to the live store with `apply_edits` (Section 6.5).
+3. The host exports the store. The next delta or snapshot carries each change as a normal change of a record.
+4. The host reports the result of each edit to the service.
+
+The service MUST NOT write an edit into a stored snapshot or delta. The runtime stays the single writer (Section 7.3), and a restore gives the content that the agent had.
 
 ---
 
@@ -1529,6 +1607,16 @@ For each supported runtime:
 8. **Local `.alf` purge:** Use the adapter `purge` command on a local `.alf` file. Verify the rewritten archive excludes the target records and the file is a valid ALF archive.
 9. **Audit record integrity:** Verify the audit record for a purge contains record IDs, partition paths, reason, and timestamps — but does NOT contain any of the purged content or metadata that could reconstruct it.
 
+### 10.15 Edit Tests
+
+1. **Content hash:** Compute the content hash of each text in `schemas/content-hash-vectors.json`. Verify each hash (Section 6.5.1).
+2. **Apply and export:** Apply an update, a create, and a delete to a live store. Export the store. Verify the archive holds the new content, the new record, and no deleted record.
+3. **Only the target changes:** Apply one edit. Verify all other bytes of the file and all other rows of the database stay equal.
+4. **Changed base:** Change a record in the live store after the author saw it. Apply an edit with the old `base_hash`. Verify the outcome is `needs_review` and the store did not change.
+5. **Second run:** Apply the same edits two times. Verify the second run returns `already_applied` for each edit and writes nothing.
+6. **Busy store:** Lock the database of the runtime. Apply an edit. Verify the outcome is `deferred` and the store did not change.
+7. **Refused targets:** Apply an edit to an `episodic` record, to a target that is a symbolic link, and to a target with no store on the runtime. Verify each outcome is `failed` with a reason.
+
 ---
 
 ## 11. Design Decision Log
@@ -1564,6 +1652,8 @@ This section documents key design decisions with their rationale. Each entry rec
 14. **Vault as an explicit, agent-managed store.** The Layer 4 credential vault is populated explicitly — an agent or user adds each credential deliberately and chooses what goes in. It is not auto-populated by scraping a runtime's keystore. This keeps the vault a deliberate, auditable record the agent controls: provisioned accounts (email, messaging) are saved on the agent's own initiative so they survive a runtime port, while the plaintext descriptors (§3.4) stay visible for surgical delete. The vault key never enters the archive (§3.4.1), so a synced vault is portable ciphertext that needs the separately-held key to unlock.
 
 15. **Record identity is stable across re-extraction; partitions key on the effective timestamp; and sealing is advisory, not an immutability guarantee.** Adapters re-extract an agent's whole store on every sync, so a memory's identity must survive re-extraction: IDs are content-addressed or native-key-derived (never purely positional), and a sync pipeline may carry a prior record's `id` and temporal anchors forward when it recognizes the same memory (§3.1.1, §6). Because that carry-forward freezes `temporal.created_at` at first observation, and because episodic records are filed by when their event occurred, partitions key on the **effective timestamp** — `observed_at` if present, else `created_at` (§4.1.1) — matching every deployed writer. A record edited in place therefore keeps its original partition, which means `sealed` cannot be a hard immutability guarantee: it is a descriptive "this period is complete" cache hint, and `update`/`delete` may rewrite any partition on rebuild (§4.1.1, §7.2.2). The compliance model is unchanged — a hard purge still replaces a partition blob rather than mutating it (§3.1.11, decision #9) — and the `superseded`/`supersedes` lifecycle (§3.1.8) remains available for auditable replacement, now optional rather than required for every past-quarter edit. A `content_hash` field for identity was considered and rejected: it is derivable from `content`, has no consumer, and would make an older reader that re-extracts without the field emit a spurious update per record on downgrade; identity carry-forward via reconciliation achieves the same stability with no wire-format change. This amendment is non-breaking (MINOR under §8.2): no field is removed or retyped, the reused `observed_at` field already matches every deployed archive, and the softened `sealed` semantics only relax documented meaning.
+
+16. **Edits go through the live store, and the content hash is a rule, not a field.** An edit from outside the runtime is applied by the adapter on the host of the agent (Section 6.5), and the agent's next sync carries the change (Section 7.5). A service that rewrites stored snapshots or deltas was rejected: the runtime would still hold the old content, and its next sync would undo the edit. To find a conflict, both sides compare content hashes. Decision 15 rejected a `content_hash` field, and this still holds: each side computes the hash from `content` with the rule of Section 6.5.1, so the archive needs no new field. The rule names the Unicode property `White_Space` because the trim functions of common languages differ. No schema and no field changes, so older readers are not affected.
 
 ## 12. Roadmap
 
